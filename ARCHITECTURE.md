@@ -142,7 +142,7 @@ Standings are near real-time: the next page load reflects whatever the Sheet hol
 
 The submit and apply forms post directly to the Apps Script endpoint. There is no Pages Function proxy. The submit form unlocks with the TO access code; the code is checked client-side, and the page itself is publicly reachable.
 
-**Deploying script changes:** the web app runs a pinned deployment version. After editing the script, use Deploy, then Manage deployments, then edit, then New version. The endpoint URL doesn't change. The onEdit trigger and editor-run functions use the latest saved code without a redeploy.
+**Deploying script changes:** the web app runs a pinned deployment version. After editing the script, use Deploy, then Manage deployments, then the pencil icon on the deployment whose URL ends in `...rBAznNg/exec`, then Version: New version, then Deploy. The endpoint URL doesn't change. Don't use "New deployment": it creates a second URL that the site doesn't use, and the site keeps running the old code. (That's what caused the #NUM! multipliers on the Space Stone submission, Oct 21, 2026.) The onEdit trigger and editor-run functions use the latest saved code without a redeploy, so `checkSetup()` passing in the editor doesn't prove the deployed version is current.
 
 **Submit form fields:**
 - Players can be dragged to reorder placements.
@@ -166,9 +166,30 @@ The admin can also enter rows directly, which skips the approval step.
 
 **Standings order:** Stone holders sort first, then everyone else by Shard total. This is intended, and the Discord top-5 uses the same order.
 
-**Editor-only helpers** (neither posts to Discord):
+**Editor-only helpers** (none of these post to Discord):
 - `checkSetup()`: confirms the webhook property is set and the 15+ multiplier reads correctly.
 - `auditStones()`: lists each approved Qualifier's 1st-place finisher next to the current holder of that Stone.
+- `recalculateStandings`: run it directly from the function dropdown to refresh standings without a Discord post, for example after editing a display name on the Players tab. Edits to the Players tab don't trigger a recalculation on their own.
+
+**Display names** on the site and in Discord come from Players column B, not from Raw Results. Fix a misspelled name on the Players tab, then run `recalculateStandings`.
+
+### 4.5 Seasons and rollover
+
+The Sheet and script have no season field. Every APPROVED row in Raw Results counts toward standings, and the Stone cascade treats any Stone in Players column E as taken. Seasons are separated by a one-time rollover instead.
+
+- **Season boundary:** Season 1 ends at the Infinity Gauntlet Championship (projected March or April 2027). Events after it are Season 2.
+- **Deadline:** finish the rollover before approving the first Season 2 results. Season 2 submissions can sit as PENDING until then.
+- **Calendar:** prefix Season 2 events in the Events tab with "Season 2" (for example "Season 2 Infinity Qualifier - Power Stone") so they aren't mistaken for this season's events.
+
+**Rollover checklist** (after the Championship):
+1. File, then Make a copy. Name it "Infinity Circuit Season 1 Final". This is the Season 1 archive.
+2. Raw Results: select column A, open Data, then Data validation, and add `ARCHIVED` to the Status list.
+3. Set every Season 1 row's Status to `ARCHIVED`. The trigger ignores anything other than APPROVED, so this awards nothing and creates no players.
+4. Players: clear column E (Stone Held) and column G (Total Events).
+5. Config: change Season Name to `Infinity Circuit Season 2`.
+6. Run `recalculateStandings`. Standings and the site leaderboard stay empty until the first Season 2 results are approved.
+
+No code changes are needed. Results, Players, and Standings only look at APPROVED rows.
 
 ---
 
@@ -200,7 +221,11 @@ Publishing a post commits Markdown to `src/posts/`, Cloudflare rebuilds, and the
 
 The Action compares changes with `git diff --name-only --diff-filter=A HEAD~1 HEAD`. Without `--diff-filter=A`, merge commits and edits re-announce old posts.
 
-The #standings webhook was rotated on Oct 17, 2026 after its URL had been stored in the script. If it ever stops posting, check the `STANDINGS_WEBHOOK_URL` property first, then the execution log's "Discord response:" line. If the property is missing, the post is skipped and logged.
+The #standings webhook was rotated on Oct 17, 2026 after its URL had been stored in the script. If it ever stops posting, check the `STANDINGS_WEBHOOK_URL` property first, then the execution log's "Discord response" lines. If the property is missing, the post is skipped and logged.
+
+- **204** means the post went through.
+- **429** means Discord rate-limited the post. The script waits and retries up to 3 times when Discord says how long to wait (20 seconds or less). If it logs "not retrying" with an HTML body or "error 1015", Discord is blocking Google's servers for a while; try again later.
+- **Stone emoji** in the embed are the server's custom Stone emoji (`<:powerstone:ID>` and so on), set in the `stoneEmoji` map in `postStandingsToDiscord`. Unicode has no pink circle for Power, which is why custom emoji are used.
 
 ---
 
@@ -229,4 +254,4 @@ The #standings webhook was rotated on Oct 17, 2026 after its URL had been stored
 
 ---
 
-*Last updated: Oct 17, 2026 (verified against the repo and the deployed web app)*
+*Last updated: Nov 15, 2026*
